@@ -1,4 +1,4 @@
-# Образ микросервиса приложения «Студия танцев» (Flask + SQLite)
+# Образ микросервиса приложения (Flask + SQLite)
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -13,7 +13,7 @@ RUN pip install --no-cache-dir -r requirements.txt gunicorn
 # Затем исходный код приложения и тесты
 COPY . .
 
-# Приложение работает не от root (требование безопасности контейнеров)
+# Приложение работает не от root 
 RUN useradd --create-home appuser \
     && mkdir -p /app/instance \
     && chown -R appuser:appuser /app
