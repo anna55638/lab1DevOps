@@ -7,7 +7,7 @@ services:
     image: dance-studio-app:latest
     restart: unless-stopped
     expose:
-      - "5000"            # порт виден только внутри сети, наружу не публикуется
+      - "5000"            #expose не публикует порт на компьютере пользователя.
     volumes:
       - dance-data:/app/instance   # база SQLite переживает пересоздание контейнера
     environment:
