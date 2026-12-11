@@ -36,6 +36,7 @@ pipeline {
             }
         }
 
+    
         stage('Push Images') {
             steps {
                 withCredentials([
@@ -45,11 +46,10 @@ pipeline {
                         passwordVariable: 'DOCKERHUB_TOKEN'
                     )
                 ]) {
-                    powershell '''
-                        $env:DOCKERHUB_TOKEN | docker login -u $env:DOCKERHUB_USER --password-stdin
-                        if ($LASTEXITCODE -ne 0) {
-                            exit $LASTEXITCODE
-                        }
+                    bat '''
+                        @echo off
+                        echo %DOCKERHUB_TOKEN%| docker login -u %DOCKERHUB_USER% --password-stdin
+                        if errorlevel 1 exit /b 1
                     '''
 
                     bat 'docker tag %APP_IMAGE%:%TAG% %DOCKERHUB_NAMESPACE%/%APP_IMAGE%:%TAG%'
@@ -62,16 +62,17 @@ pipeline {
                         if (env.BRANCH_NAME == 'main') {
                             bat 'docker tag %APP_IMAGE%:%TAG% %DOCKERHUB_NAMESPACE%/%APP_IMAGE%:latest'
                             bat 'docker tag %NGINX_IMAGE%:%TAG% %DOCKERHUB_NAMESPACE%/%NGINX_IMAGE%:latest'
-
                             bat 'docker push %DOCKERHUB_NAMESPACE%/%APP_IMAGE%:latest'
                             bat 'docker push %DOCKERHUB_NAMESPACE%/%NGINX_IMAGE%:latest'
                         }
                     }
-
-                    bat 'docker logout'
                 }
             }
         }
+
+
+
+
 
         stage('Deploy') {
             when {
