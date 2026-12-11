@@ -40,6 +40,22 @@ pipeline {
         stage('Push Images') {
             steps {
                 withCredentials([
+
+                    powershell '''
+                        Write-Host "Docker Hub user: $env:DOCKERHUB_USER"
+                        Write-Host "Token length: $($env:DOCKERHUB_TOKEN.Length)"
+
+                        if ([string]::IsNullOrWhiteSpace($env:DOCKERHUB_TOKEN)) {
+                            throw "Docker Hub token is empty!"
+                        }
+
+                        $env:DOCKERHUB_TOKEN | docker login -u $env:DOCKERHUB_USER --password-stdin
+
+                        if ($LASTEXITCODE -ne 0) {
+                            exit $LASTEXITCODE
+                        }
+                    '''
+
                     usernamePassword(
                         credentialsId: 'dockerhub-creds',
                         usernameVariable: 'DOCKERHUB_USER',
