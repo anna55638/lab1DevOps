@@ -38,10 +38,17 @@ pipeline {
 
         
         
+        
         stage('Push Images') {
             steps {
                 withCredentials([
-                    powershell '''
+                    usernamePassword(
+                        credentialsId: 'dockerhub-creds',
+                        usernameVariable: 'DOCKERHUB_USER',
+                        passwordVariable: 'DOCKERHUB_TOKEN'
+                    )
+                ]) {
+                    powershell(script: '''
                         $bytes = [System.Text.Encoding]::UTF8.GetBytes($env:DOCKERHUB_TOKEN)
                         $sha = [System.Security.Cryptography.SHA256]::Create()
                         $hash = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace("-", "")
@@ -49,12 +56,13 @@ pipeline {
                         Write-Host "Docker user: $env:DOCKERHUB_USER"
                         Write-Host "Token length: $($env:DOCKERHUB_TOKEN.Length)"
                         Write-Host "Token fingerprint: $hash"
-                    '''
-                ]) {
-                    bat '''
-                        echo %DOCKERHUB_TOKEN% | docker login -u %DOCKERHUB_USER% --password-stdin
-                        if errorlevel 1 exit /b 1
-                    '''
+
+                        $env:DOCKERHUB_TOKEN | docker login -u $env:DOCKERHUB_USER --password-stdin
+
+                        if ($LASTEXITCODE -ne 0) {
+                            exit $LASTEXITCODE
+                        }
+                    ''')
 
                     bat 'docker tag %APP_IMAGE%:%TAG% %DOCKERHUB_NAMESPACE%/%APP_IMAGE%:%TAG%'
                     bat 'docker tag %NGINX_IMAGE%:%TAG% %DOCKERHUB_NAMESPACE%/%NGINX_IMAGE%:%TAG%'
@@ -66,7 +74,6 @@ pipeline {
                         if (env.BRANCH_NAME == 'main') {
                             bat 'docker tag %APP_IMAGE%:%TAG% %DOCKERHUB_NAMESPACE%/%APP_IMAGE%:latest'
                             bat 'docker tag %NGINX_IMAGE%:%TAG% %DOCKERHUB_NAMESPACE%/%NGINX_IMAGE%:latest'
-
                             bat 'docker push %DOCKERHUB_NAMESPACE%/%APP_IMAGE%:latest'
                             bat 'docker push %DOCKERHUB_NAMESPACE%/%NGINX_IMAGE%:latest'
                         }
@@ -76,6 +83,7 @@ pipeline {
                 }
             }
         }
+
 
 
 
