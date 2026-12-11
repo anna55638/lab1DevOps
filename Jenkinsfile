@@ -37,11 +37,17 @@ pipeline {
         }
 
         
+        
         stage('Push Images') {
             steps {
                 withCredentials([
-
-                    powershell '''
+                    usernamePassword(
+                        credentialsId: 'dockerhub-creds',
+                        usernameVariable: 'DOCKERHUB_USER',
+                        passwordVariable: 'DOCKERHUB_TOKEN'
+                    )
+                ]) {
+                    powershell(script: '''
                         Write-Host "Docker Hub user: $env:DOCKERHUB_USER"
                         Write-Host "Token length: $($env:DOCKERHUB_TOKEN.Length)"
 
@@ -54,21 +60,8 @@ pipeline {
                         if ($LASTEXITCODE -ne 0) {
                             exit $LASTEXITCODE
                         }
-                    '''
+                    ''')
 
-                    usernamePassword(
-                        credentialsId: 'dockerhub-creds',
-                        usernameVariable: 'DOCKERHUB_USER',
-                        passwordVariable: 'DOCKERHUB_TOKEN'
-                    )
-                ]) {
-                    powershell '''
-                        $env:DOCKERHUB_TOKEN | docker login -u $env:DOCKERHUB_USER --password-stdin
-
-                        if ($LASTEXITCODE -ne 0) {
-                            exit $LASTEXITCODE
-                        }
-                    '''
                     bat 'docker tag %APP_IMAGE%:%TAG% %DOCKERHUB_NAMESPACE%/%APP_IMAGE%:%TAG%'
                     bat 'docker tag %NGINX_IMAGE%:%TAG% %DOCKERHUB_NAMESPACE%/%NGINX_IMAGE%:%TAG%'
 
@@ -89,6 +82,7 @@ pipeline {
                 }
             }
         }
+
 
 
         stage('Deploy') {
