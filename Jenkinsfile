@@ -36,7 +36,6 @@ pipeline {
             }
         }
 
-        
         stage('Push Images') {
             steps {
                 withCredentials([
@@ -68,7 +67,6 @@ pipeline {
                 }
             }
         }
-
 
         stage('Deploy') {
             when {
