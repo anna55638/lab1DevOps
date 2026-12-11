@@ -41,11 +41,15 @@ pipeline {
         stage('Push Images') {
             steps {
                 withCredentials([
-                    usernamePassword(
-                        credentialsId: 'dockerhub-creds',
-                        usernameVariable: 'DOCKERHUB_USER',
-                        passwordVariable: 'DOCKERHUB_TOKEN'
-                    )
+                    powershell '''
+                        $bytes = [System.Text.Encoding]::UTF8.GetBytes($env:DOCKERHUB_TOKEN)
+                        $sha = [System.Security.Cryptography.SHA256]::Create()
+                        $hash = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace("-", "")
+
+                        Write-Host "Docker user: $env:DOCKERHUB_USER"
+                        Write-Host "Token length: $($env:DOCKERHUB_TOKEN.Length)"
+                        Write-Host "Token fingerprint: $hash"
+                    '''
                 ]) {
                     bat '''
                         echo %DOCKERHUB_TOKEN% | docker login -u %DOCKERHUB_USER% --password-stdin
