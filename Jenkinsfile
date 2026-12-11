@@ -47,20 +47,10 @@ pipeline {
                         passwordVariable: 'DOCKERHUB_TOKEN'
                     )
                 ]) {
-                    powershell(script: '''
-                        Write-Host "Docker Hub user: $env:DOCKERHUB_USER"
-                        Write-Host "Token length: $($env:DOCKERHUB_TOKEN.Length)"
-
-                        if ([string]::IsNullOrWhiteSpace($env:DOCKERHUB_TOKEN)) {
-                            throw "Docker Hub token is empty!"
-                        }
-
-                        $env:DOCKERHUB_TOKEN | docker login -u $env:DOCKERHUB_USER --password-stdin
-
-                        if ($LASTEXITCODE -ne 0) {
-                            exit $LASTEXITCODE
-                        }
-                    ''')
+                    bat '''
+                        echo %DOCKERHUB_TOKEN% | docker login -u %DOCKERHUB_USER% --password-stdin
+                        if errorlevel 1 exit /b 1
+                    '''
 
                     bat 'docker tag %APP_IMAGE%:%TAG% %DOCKERHUB_NAMESPACE%/%APP_IMAGE%:%TAG%'
                     bat 'docker tag %NGINX_IMAGE%:%TAG% %DOCKERHUB_NAMESPACE%/%NGINX_IMAGE%:%TAG%'
