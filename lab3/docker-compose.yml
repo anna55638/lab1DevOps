@@ -1,0 +1,114 @@
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: dance-lab3-postgres
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - dance-network
+
+  instructors-service:
+    build: ./instructors-service
+    image: dance-instructors:lab3
+    container_name: dance-lab3-instructors
+    restart: unless-stopped
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: instructors_db
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - dance-network
+
+  catalog-service:
+    build: ./catalog-service
+    image: dance-catalog:lab3
+    container_name: dance-lab3-catalog
+    restart: unless-stopped
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: catalog_db
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - dance-network
+
+  classes-service:
+    build: ./classes-service
+    image: dance-classes:lab3
+    container_name: dance-lab3-classes
+    restart: unless-stopped
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: classes_db
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      INSTRUCTORS_URL: http://instructors-service:5000
+      CATALOG_URL: http://catalog-service:5000
+    depends_on:
+      postgres:
+        condition: service_healthy
+      instructors-service:
+        condition: service_healthy
+      catalog-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - dance-network
+
+  gateway:
+    build: ./gateway
+    image: dance-gateway:lab3
+    container_name: dance-lab3-gateway
+    restart: unless-stopped
+    ports:
+      - "8081:80"
+    depends_on:
+      instructors-service:
+        condition: service_healthy
+      catalog-service:
+        condition: service_healthy
+      classes-service:
+        condition: service_healthy
+    networks:
+      - dance-network
+
+volumes:
+  postgres-data:
+
+networks:
+  dance-network:
+    driver: bridge
