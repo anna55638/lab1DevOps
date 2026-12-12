@@ -3,10 +3,14 @@ pipeline {
     agent any
 
     environment {
-        APP_IMAGE = 'dance-studio-app'
-        NGINX_IMAGE = 'dance-studio-nginx'
         DOCKERHUB_NAMESPACE = 'anna55638'
-        TAG = "${env.BRANCH_NAME}-${env.BUILD_NUMBER}"
+
+        INSTRUCTORS_IMAGE = 'dance-studio-instructors'
+        CATALOG_IMAGE = 'dance-studio-catalog'
+        CLASSES_IMAGE = 'dance-studio-classes'
+        GATEWAY_IMAGE = 'dance-studio-gateway'
+
+        TAG = "lab3-${env.BUILD_NUMBER}"
     }
 
     stages {
@@ -19,25 +23,29 @@ pipeline {
 
         stage('Build Images') {
             steps {
-                bat 'docker build -t %APP_IMAGE%:%TAG% .'
-                bat 'docker build -t %NGINX_IMAGE%:%TAG% nginx'
+                bat 'docker build -t %INSTRUCTORS_IMAGE%:%TAG% lab3/instructors-service'
+                bat 'docker build -t %CATALOG_IMAGE%:%TAG% lab3/catalog-service'
+                bat 'docker build -t %CLASSES_IMAGE%:%TAG% lab3/classes-service'
+                bat 'docker build -t %GATEWAY_IMAGE%:%TAG% lab3/gateway'
             }
         }
 
-        stage('Tests') {
+        stage('Validate Kubernetes') {
+            when {
+                branch 'lab3'
+            }
             steps {
-                bat 'docker run --rm %APP_IMAGE%:%TAG% python -m pytest -v'
+                bat 'kubectl config use-context docker-desktop'
+                bat 'kubectl apply --dry-run=client -f lab3/k8s/postgres.yaml'
+                bat 'kubectl apply --dry-run=client -f lab3/k8s/services.yaml'
+                bat 'kubectl apply --dry-run=client -f lab3/k8s/gateway.yaml'
             }
         }
 
-        stage('Nginx Config Test') {
-            steps {
-                bat 'docker run --rm --add-host app:127.0.0.1 %NGINX_IMAGE%:%TAG% nginx -t'
-            }
-        }
-
-    
         stage('Push Images') {
+            when {
+                branch 'lab3'
+            }
             steps {
                 withCredentials([
                     usernamePassword(
@@ -52,63 +60,78 @@ pipeline {
                         if errorlevel 1 exit /b 1
                     '''
 
-                    bat 'docker tag %APP_IMAGE%:%TAG% %DOCKERHUB_NAMESPACE%/%APP_IMAGE%:%TAG%'
-                    bat 'docker tag %NGINX_IMAGE%:%TAG% %DOCKERHUB_NAMESPACE%/%NGINX_IMAGE%:%TAG%'
+                    bat 'docker tag %INSTRUCTORS_IMAGE%:%TAG% %DOCKERHUB_NAMESPACE%/%INSTRUCTORS_IMAGE%:%TAG%'
+                    bat 'docker tag %CATALOG_IMAGE%:%TAG% %DOCKERHUB_NAMESPACE%/%CATALOG_IMAGE%:%TAG%'
+                    bat 'docker tag %CLASSES_IMAGE%:%TAG% %DOCKERHUB_NAMESPACE%/%CLASSES_IMAGE%:%TAG%'
+                    bat 'docker tag %GATEWAY_IMAGE%:%TAG% %DOCKERHUB_NAMESPACE%/%GATEWAY_IMAGE%:%TAG%'
 
-                    bat 'docker push %DOCKERHUB_NAMESPACE%/%APP_IMAGE%:%TAG%'
-                    bat 'docker push %DOCKERHUB_NAMESPACE%/%NGINX_IMAGE%:%TAG%'
+                    bat 'docker push %DOCKERHUB_NAMESPACE%/%INSTRUCTORS_IMAGE%:%TAG%'
+                    bat 'docker push %DOCKERHUB_NAMESPACE%/%CATALOG_IMAGE%:%TAG%'
+                    bat 'docker push %DOCKERHUB_NAMESPACE%/%CLASSES_IMAGE%:%TAG%'
+                    bat 'docker push %DOCKERHUB_NAMESPACE%/%GATEWAY_IMAGE%:%TAG%'
 
-                    script {
-                        if (env.BRANCH_NAME == 'main') {
-                            bat 'docker tag %APP_IMAGE%:%TAG% %DOCKERHUB_NAMESPACE%/%APP_IMAGE%:latest'
-                            bat 'docker tag %NGINX_IMAGE%:%TAG% %DOCKERHUB_NAMESPACE%/%NGINX_IMAGE%:latest'
-                            bat 'docker push %DOCKERHUB_NAMESPACE%/%APP_IMAGE%:latest'
-                            bat 'docker push %DOCKERHUB_NAMESPACE%/%NGINX_IMAGE%:latest'
-                        }
-                    }
+                    bat 'docker tag %INSTRUCTORS_IMAGE%:%TAG% %DOCKERHUB_NAMESPACE%/%INSTRUCTORS_IMAGE%:lab3'
+                    bat 'docker tag %CATALOG_IMAGE%:%TAG% %DOCKERHUB_NAMESPACE%/%CATALOG_IMAGE%:lab3'
+                    bat 'docker tag %CLASSES_IMAGE%:%TAG% %DOCKERHUB_NAMESPACE%/%CLASSES_IMAGE%:lab3'
+                    bat 'docker tag %GATEWAY_IMAGE%:%TAG% %DOCKERHUB_NAMESPACE%/%GATEWAY_IMAGE%:lab3'
+
+                    bat 'docker push %DOCKERHUB_NAMESPACE%/%INSTRUCTORS_IMAGE%:lab3'
+                    bat 'docker push %DOCKERHUB_NAMESPACE%/%CATALOG_IMAGE%:lab3'
+                    bat 'docker push %DOCKERHUB_NAMESPACE%/%CLASSES_IMAGE%:lab3'
+                    bat 'docker push %DOCKERHUB_NAMESPACE%/%GATEWAY_IMAGE%:lab3'
                 }
             }
         }
 
-
-
-
-
-        stage('Deploy') {
+        stage('Deploy to Kubernetes') {
             when {
-                branch 'main'
+                branch 'lab3'
             }
             steps {
-                bat 'docker tag %APP_IMAGE%:%TAG% %APP_IMAGE%:latest'
-                bat 'docker tag %NGINX_IMAGE%:%TAG% %NGINX_IMAGE%:latest'
+                bat 'kubectl apply -f lab3/k8s/postgres.yaml -n dance-studio'
+                bat 'kubectl apply -f lab3/k8s/services.yaml -n dance-studio'
+                bat 'kubectl apply -f lab3/k8s/gateway.yaml -n dance-studio'
 
-                bat 'docker compose up -d --no-build --remove-orphans'
+                bat 'kubectl set image deployment/instructors-service instructors-service=%DOCKERHUB_NAMESPACE%/%INSTRUCTORS_IMAGE%:%TAG% -n dance-studio'
+                bat 'kubectl set image deployment/catalog-service catalog-service=%DOCKERHUB_NAMESPACE%/%CATALOG_IMAGE%:%TAG% -n dance-studio'
+                bat 'kubectl set image deployment/classes-service classes-service=%DOCKERHUB_NAMESPACE%/%CLASSES_IMAGE%:%TAG% -n dance-studio'
+                bat 'kubectl set image deployment/gateway gateway=%DOCKERHUB_NAMESPACE%/%GATEWAY_IMAGE%:%TAG% -n dance-studio'
+
+                bat 'kubectl rollout status deployment/instructors-service -n dance-studio --timeout=180s'
+                bat 'kubectl rollout status deployment/catalog-service -n dance-studio --timeout=180s'
+                bat 'kubectl rollout status deployment/classes-service -n dance-studio --timeout=180s'
+                bat 'kubectl rollout status deployment/gateway -n dance-studio --timeout=180s'
             }
         }
 
         stage('Health Check') {
             when {
-                branch 'main'
+                branch 'lab3'
             }
             steps {
+                bat 'kubectl get nodes'
+                bat 'kubectl get deployments -n dance-studio'
+                bat 'kubectl get pods -n dance-studio'
+                bat 'kubectl get services -n dance-studio'
+
                 retry(10) {
                     sleep time: 3, unit: 'SECONDS'
-                    bat 'curl.exe -fsS http://localhost/health'
+                    bat 'curl.exe -fsS http://localhost:30080/health'
                 }
 
-                bat 'docker compose ps'
-                echo 'Application deployed: http://localhost'
+                echo 'Dance Studio Lab 3 deployed successfully!'
+                echo 'Application: http://localhost:30080'
             }
         }
     }
 
     post {
         success {
-            echo 'CI/CD pipeline completed successfully!'
+            echo 'Lab 3 CI/CD pipeline completed successfully!'
         }
 
         failure {
-            echo 'CI/CD pipeline failed!'
+            echo 'Lab 3 CI/CD pipeline failed!'
         }
     }
 }

@@ -16,8 +16,8 @@ spec:
     spec:
       containers:
         - name: gateway
-          image: dance-gateway:lab3
-          imagePullPolicy: IfNotPresent
+          image: anna55638/dance-studio-gateway:lab3
+          imagePullPolicy: Always
           ports:
             - containerPort: 80
           readinessProbe:

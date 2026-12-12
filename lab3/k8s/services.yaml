@@ -16,8 +16,8 @@ spec:
     spec:
       containers:
         - name: instructors-service
-          image: dance-instructors:lab3
-          imagePullPolicy: Never
+          image: anna55638/dance-studio-instructors:lab3
+          imagePullPolicy: Always
           ports:
             - containerPort: 5000
           env:
@@ -77,8 +77,8 @@ spec:
     spec:
       containers:
         - name: catalog-service
-          image: dance-catalog:lab3
-          imagePullPolicy: Never
+          image: anna55638/dance-studio-catalog:lab3
+          imagePullPolicy: Always
           ports:
             - containerPort: 5000
           env:
@@ -138,8 +138,8 @@ spec:
     spec:
       containers:
         - name: classes-service
-          image: dance-classes:lab3
-          imagePullPolicy: Never
+          image: anna55638/dance-studio-classes:lab3
+          imagePullPolicy: Always
           ports:
             - containerPort: 5000
           env:
